@@ -144,9 +144,9 @@ a string.
 
 Canvas Kit does not contain DOM-based snapshot tests and uses [Visual Tests](#visual-tests) instead.
 DOM snapshots failures are often difficult to parse. Humans tend to be better at noticing and
-discerning visual changes than changes to a DOM structure. The one exception is the internal
-[Styled parity check](#styled-parity-check), which compares the output of whole components before
-and after code moves between packages.
+discerning visual changes than changes to a DOM structure. The one exception is the internal,
+temporary [structural snapshot check](#structural-snapshot-check-temporary), which compares the
+output of whole components before and after code moves between packages.
 
 If your project uses snapshot tests and Canvas Kit, chances are you'll run into issues with changing
 ids and other ARIA attributes. Canvas Kit generates unique ids that are different every time the
@@ -154,7 +154,7 @@ page loads. This can be a problem with snapshot tests. To fix this, you'll need 
 to your test bootstrap file. For example:
 
 ```ts
-import {setUniqueSeed, resetUniqueIdCount} from '@workday/canvas-kit-react/common';
+import {resetUniqueIdCount, setUniqueSeed} from '@workday/canvas-kit-react/common';
 
 beforeEach(() => {
   setUniqueSeed('a'); // set a static seed
@@ -166,8 +166,8 @@ This will ensure snapshot tests have stable ids for each snapshot. It is still p
 changing if you add an additional component that uses id generation - subsequent ids will be
 different, but this will prevent snapshot tests that don't have any changes from showing diffs.
 
-The Canvas Kit Styling package uses CSS Variables and multiple class names with unique hashes.
-The following snapshot serializers handle styling. Setting unique seeds will not effect static style
+The Canvas Kit Styling package uses CSS Variables and multiple class names with unique hashes. The
+following snapshot serializers handle styling. Setting unique seeds will not effect static style
 hashes because the styles are created before any test code is run. These serializers ignore the
 hashes instead.
 
@@ -175,54 +175,59 @@ hashes instead.
 // Handle `css-{hash}` class names
 const emotionClassnameRegex = /(css-[a-zA-Z0-9]{1,7})/g;
 expect.addSnapshotSerializer({
-  test: (val) => typeof val === "string" && emotionClassnameRegex.test(val),
-  print: (val) => {
-    return `"${val.replaceAll(emotionClassnameRegex, "css-xxxxx")}"`;
+  test: val => typeof val === 'string' && emotionClassnameRegex.test(val),
+  print: val => {
+    return `"${val.replaceAll(emotionClassnameRegex, 'css-xxxxx')}"`;
   },
 });
 
 // Handle `m{hash}` class names
 const emotionModifierClassnameRegex = /^m[a-zA-Z0-9]{5,7}/g;
 expect.addSnapshotSerializer({
-  test: (val) => typeof val === "string" && emotionModifierClassnameRegex.test(val),
-  print: (val) => {
-    return `"${val.replaceAll(emotionModifierClassnameRegex, "m-xxxxx")}"`;
+  test: val => typeof val === 'string' && emotionModifierClassnameRegex.test(val),
+  print: val => {
+    return `"${val.replaceAll(emotionModifierClassnameRegex, 'm-xxxxx')}"`;
   },
 });
 
 // Handle `--myVariableName-{hash}` CSS variables used by Stencils
 const cssVariableRegex = /(^--([a-zA-Z-]+)-[a-zA-Z0-9]{1,7})/g;
 expect.addSnapshotSerializer({
-  test: (val) => typeof val === "string" && cssVariableRegex.test(val),
-  print: (val) => {
-    return `"${val.replaceAll(cssVariableRegex, "--$2-xxxxx")}"`;
+  test: val => typeof val === 'string' && cssVariableRegex.test(val),
+  print: val => {
+    return `"${val.replaceAll(cssVariableRegex, '--$2-xxxxx')}"`;
   },
 });
 ```
 
-## Styled parity check
+## Structural snapshot check (temporary)
+
+> **Temporary:** This check exists only while components move into
+> `@workday/canvas-kit-headless-react`. Once every component has moved, and before that work merges
+> into `prerelease/minor`, delete `utils/styled-parity` and this section. Visual tests, functional
+> tests and unit specs cover the components after that.
 
 Canvas Kit is moving shared behavior and markup out of `@workday/canvas-kit-react` and
 `@workday/canvas-kit-preview-react` into `@workday/canvas-kit-headless-react`. Every move must leave
-the output of the styled packages unchanged. The parity check is how a pull request proves it. It
-stands in for [Chromatic](#visual-tests), which only runs on pull requests into
-`Workday/canvas-kit`. It is internal: it lives in `utils/styled-parity` and isn't published or
-exported from `@workday/canvas-kit-react/testing`.
+the output of the styled packages unchanged. This check is how a pull request proves it. It stands
+in for [Chromatic](#visual-tests), which only runs on pull requests into `Workday/canvas-kit`. It is
+internal: it lives in `utils/styled-parity` and isn't published or exported from
+`@workday/canvas-kit-react/testing`.
 
-Unlike the rest of Canvas Kit's tests, it uses committed DOM snapshots on purpose. A move must
-change nothing, and a byte-for-byte diff is the most precise way to show that. It isn't a
+Unlike the rest of Canvas Kit's tests, it uses committed structural snapshots on purpose. A move
+must change nothing, and a byte-for-byte diff is the most precise way to show that. It isn't a
 replacement for specs that assert behavior.
 
 ### What it checks
 
-- **DOM and resolved CSS fingerprints** (`spec/dom.spec.tsx`). Each component renders in its main
-  states (for example primary, disabled and icon-only buttons, or a Menu closed and open). The
-  fingerprint has one line per element with its attributes sorted and `class` removed, then one line
-  per class with the CSS Emotion registered for it and the keyframes that CSS uses. Form controls
-  also record their live `checked`, `indeterminate` and `value` properties, which drive `:checked`
-  and `:indeterminate` without changing an attribute. Generated class names, CSS variable names,
+- **DOM and resolved CSS** (`spec/dom.spec.tsx`). Each component renders in its main states (for
+  example primary, disabled and icon-only buttons, or a Menu closed and open). The snapshot has one
+  line per element with its attributes sorted and `class` removed, then one line per class with the
+  CSS Emotion registered for it and the keyframes that CSS uses. Form controls also record their
+  live `checked`, `indeterminate` and `value` properties, which drive `:checked` and
+  `:indeterminate` without changing an attribute. Generated class names, CSS variable names,
   keyframe names and React ids depend on module evaluation order, so they're numbered in order of
-  first appearance (`#0`, `#1`, ...) and the fingerprint changes only when the styled output does.
+  first appearance (`#0`, `#1`, ...) and the snapshot changes only when the styled output does.
   Every word equal to a generated name is numbered, wherever it appears. That relies on generated
   names being hashes (`css-1x2y3z`, `animation-3z0b0r`) that never also appear as text, keywords or
   quoted values.
@@ -235,8 +240,12 @@ replacement for specs that assert behavior.
   `yarn test`. Labs is included because it imports code from `@workday/canvas-kit-react` that is
   moving, so a move can change its CSS too.
 
-The snapshots are in `utils/styled-parity/snapshots`. Both specs run with `yarn test` and in CI like
-any other spec. Run just the parity check with `yarn test utils/styled-parity`.
+The snapshots are in `utils/styled-parity/snapshots`. Both specs run with `yarn test` like any other
+spec. Run just this check with `yarn test utils/styled-parity`.
+
+Pull requests into the milestone branch on the fork don't run CI. Before you ask for a review, run
+`yarn lint`, `yarn depcheck`, `yarn typecheck`, `yarn test` and `yarn cypress:run` yourself, and
+list the result of each one in the pull request description. Reviewers check for that list.
 
 A missing snapshot fails. Vitest snapshots are written the first time a test runs, which would let a
 deleted or renamed snapshot pass. These aren't Vitest snapshots: they're only written when
@@ -262,7 +271,7 @@ Before assuming the move is at fault, check these:
 The extracted CSS failure also says whether **only generated names changed** or **declarations
 changed**. Byte-for-byte is still the pass criterion, because generated names are part of the
 additive promise: they must not change. It compares both sides with the generated names numbered in
-order of first appearance, the same way the DOM fingerprint does.
+order of first appearance, the same way the DOM snapshot does.
 
 - **Declarations changed.** The move changed what the styles do. Fix the move.
 - **Only generated names changed.** A keyframe and its references got a new name. The transform
@@ -276,9 +285,8 @@ order of first appearance, the same way the DOM fingerprint does.
 
 ### Adding a component
 
-Add a component's fingerprints **before changing or moving any of its code**, so the snapshot
-records the styled output as it is today. If the component is already covered, there's nothing to
-add.
+Add a component's snapshot **before changing or moving any of its code**, so it records the styled
+output as it is today. If the component is already covered, there's nothing to add.
 
 1. Create `utils/styled-parity/cases/<component>.tsx`. Export `cases`: an object of
    `label: () => void` entries, where each function renders one state into `document.body` and does
@@ -294,7 +302,7 @@ that render in a portal, like Menu and Popup, need the interaction that opens th
 The extracted CSS needs nothing for a new component. It covers every component in the three styled
 packages.
 
-### Updating a fingerprint
+### Updating a snapshot
 
 The only legitimate reason to update a snapshot is an intentional change to the styled output, such
 as a visual change that follows new tokens. Make that change in its own pull request, run
